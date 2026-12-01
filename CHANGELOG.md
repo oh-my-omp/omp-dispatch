@@ -4,8 +4,7 @@
 
 ### Changed
 
-- added head-packaged sim case that copies real agents to observe seat prompts
-- Seats follow OMP's `task.maxRecursionDepth`: they request `task` and are told they may use helpers only when it is `2` or higher (or `-1`); under OMP 19.4.0's default `1` seats run without `task`, and Dispatch never raises the setting
+- Seat agents are told they may use helpers only when they have `task`, which OMP grants seats only when `task.maxRecursionDepth` is `2` or higher (or `-1`); under OMP 19.4.0's default `1` seats run without `task`, and Dispatch never raises the setting
 
 ### Fixed
 
