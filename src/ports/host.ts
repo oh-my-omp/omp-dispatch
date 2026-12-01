@@ -14,7 +14,8 @@ import { isLocalAgentSession } from "@oh-my-pi/pi-coding-agent/session/agent-ses
 import { SessionManager } from "@oh-my-pi/pi-coding-agent/session/session-manager";
 import { discoverAgents, getAgent } from "@oh-my-pi/pi-coding-agent/task/discovery";
 import { followMCPTools, type MCPToolFollower } from "@oh-my-pi/pi-coding-agent/task/executor";
-import { cfgTaskAgentModelOverrides, cfgTaskDisabledAgents } from "@oh-my-pi/pi-coding-agent/task/settings";
+import { cfgTaskAgentModelOverrides, cfgTaskDisabledAgents, cfgTaskMaxRecursionDepth } from "@oh-my-pi/pi-coding-agent/task/settings";
+import { canSpawnAtDepth } from "@oh-my-pi/pi-coding-agent/task/types";
 import { USER_TODO_EDIT_CUSTOM_TYPE } from "@oh-my-pi/pi-coding-agent/tools/todo";
 import { tr } from "../../omomp-shared/i18n.ts";
 import { omompTool } from "../../omomp-shared/tool-entry.ts";
@@ -32,6 +33,7 @@ const contractSchema = z
 const handoffSchema = z
 	.object({ ticketId: z.string(), notes: z.number().int().nonnegative(), rulings: z.number().int().nonnegative() })
 	.strict();
+const SEAT_TASK_DEPTH = 1;
 type LiveSeat = { input: SeatLaunch; session: AgentSession | null; done: Promise<void> };
 export type HostOptions = {
 	dataDir: string;
@@ -284,7 +286,8 @@ export function createHostPort(options: HostOptions): HostPort {
 					"compaction.midTurnEnabled": true,
 				});
 				const spawns = agent.spawns === undefined || agent.spawns === "*" ? "*" : agent.spawns.join(",");
-				const agentTools = agent.tools && [...new Set([...agent.tools, "task", "wait", ...seatToolNames])];
+				const spawnTools = canSpawnAtDepth(cfgTaskMaxRecursionDepth.get(settings), SEAT_TASK_DEPTH) ? ["task"] : [];
+				const agentTools = agent.tools && [...new Set([...agent.tools, ...spawnTools, "wait", ...seatToolNames])];
 				const override = cfgTaskAgentModelOverrides.get(settings)[input.agent];
 				const modelPattern = parent.model ? `${parent.model.provider}/${parent.model.id}` : undefined;
 				const modelSelection = resolveAgentModelSelection({
@@ -329,7 +332,7 @@ export function createHostPort(options: HostOptions): HostPort {
 					agentDisplayName: `${input.role}: ${input.ticketId}`,
 					parentAgentId: MAIN_AGENT_ID,
 					parentTaskPrefix: id,
-					taskDepth: 1,
+					taskDepth: SEAT_TASK_DEPTH,
 					expectedAgentRef: null,
 					spawns,
 					inheritedSessionAgents: parent.getSessionAgents(),

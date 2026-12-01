@@ -77,6 +77,7 @@ export type Run = {
 	proc: Subprocess<"pipe", number, number> | null;
 	starts: number;
 	mcp: boolean;
+	maxRecursionDepth: number;
 };
 export type Case = {
 	name: string;
@@ -84,6 +85,7 @@ export type Case = {
 	saved?: string[];
 	meerkat?: { holdComment: Pick<NonNullable<SimState["commentHold"]>, "skip" | "at"> | null; guardiansURL?: string };
 	mcp?: boolean;
+	maxRecursionDepth?: number;
 	files: Record<string, string>;
 	issues: { title: string; children?: number[] }[];
 	requiredChecks: string[];
@@ -192,6 +194,7 @@ function setup(spec: Case): Run {
 		proc: null,
 		starts: 0,
 		mcp: spec.mcp ?? false,
+		maxRecursionDepth: spec.maxRecursionDepth ?? 1,
 	};
 }
 
@@ -201,7 +204,10 @@ function start(run: Run): void {
 		stderr = openSync(join(run.dir, `omp-${run.starts}.stderr.log`), "a");
 	// The injected provider failure must surface at once: omp's automatic retry would otherwise wait out its budget.
 	const config = join(run.dir, "omp-config.yml");
-	writeFileSync(config, `retry:\n  enabled: false\n${run.mcp ? "tools:\n  commands: false\n" : ""}`);
+	writeFileSync(
+		config,
+		`retry:\n  enabled: false\ntask:\n  maxRecursionDepth: ${run.maxRecursionDepth}\n${run.mcp ? "tools:\n  commands: false\n" : ""}`,
+	);
 	const {
 		OMP_DISPATCH_DIR: _dir,
 		OMP_DISPATCH_RECOMPUTE_SECONDS: _interval,
@@ -796,9 +802,14 @@ const cases: Case[] = [
 				const init = session.lines.find((line) => line.type === "session_init");
 				const tools = Array.isArray(init?.tools) ? init.tools : [];
 				const expectedTools =
-					session.role === "owner" ? ["task", "dispatch_submit", "dispatch_escalate"] : ["task", "dispatch_verdict", "dispatch_escalate"];
+					session.role === "owner" ? ["dispatch_submit", "dispatch_escalate"] : ["dispatch_verdict", "dispatch_escalate"];
 				for (const name of expectedTools)
 					if (!tools.includes(name)) failures.push(`${session.ticket} ${session.role} seat lacks ${name}: ${JSON.stringify(tools)}`);
+				const seatsSpawn = run.maxRecursionDepth < 0 || run.maxRecursionDepth > 1;
+				if (tools.includes("task") !== seatsSpawn)
+					failures.push(
+						`${session.ticket} ${session.role} seat ${seatsSpawn ? "lacks" : "has"} task at task.maxRecursionDepth ${run.maxRecursionDepth}: ${JSON.stringify(tools)}`,
+					);
 				if (init?.spawns !== "*") failures.push(`${session.ticket} ${session.role} seat spawns ${JSON.stringify(init?.spawns)}, not "*"`);
 			}
 			if (ticketOf(state, "E")?.terminal?.kind !== "noCode") failures.push("E did not finish as noCode");
@@ -1402,6 +1413,7 @@ const cases: Case[] = [
 	},
 ];
 const tree = cases.find((item) => item.name === "tree")!;
+cases.push({ ...tree, name: "tree-nested", maxRecursionDepth: 2 });
 cases.push({
 	...tree,
 	name: "tree-meerkat",
