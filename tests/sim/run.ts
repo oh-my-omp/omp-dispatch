@@ -1408,6 +1408,19 @@ cases.push({
 	meerkat: { holdComment: null },
 	check: async (run) => [...(await tree.check(run)), ...(await meerkatChecks(run))],
 });
+const head = cases.find((item) => item.name === "head")!;
+const ROLE_LAUNCH = "Main named a role in launch";
+cases.push({
+	...head,
+	name: "launch-role",
+	scenario: (markers) => ({ ...head.scenario(markers), launchRole: "owner" }),
+	check: async (run) => {
+		const failures = await head.check(run);
+		return failures.includes(ROLE_LAUNCH)
+			? failures.filter((failure) => failure !== ROLE_LAUNCH)
+			: [...failures, `${ROLE_LAUNCH} went unreported`];
+	},
+});
 cases.push(...askCases({ agenda, waitUntil, start, kill, modelLog, seatSessions, simState, commonChecks }));
 
 const selected = process.argv.slice(2);
