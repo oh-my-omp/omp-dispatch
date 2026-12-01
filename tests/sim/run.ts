@@ -318,8 +318,8 @@ function normalizeDispatchCall(name: string | undefined, args: Record<string, un
 	}
 	if (name === "dispatch_step") {
 		const ticketId = typeof args.ticketId === "string" ? args.ticketId : undefined;
-		if (typeof args.launch === "object" && args.launch !== null) {
-			const role = (args.launch as { role?: unknown }).role;
+		if (args.launch === true) {
+			const role = args.role;
 			return {
 				op: "launch",
 				...(ticketId !== undefined ? { ticketId } : {}),
