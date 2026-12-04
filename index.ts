@@ -22,12 +22,20 @@ import { createProcessPort } from "./src/ports/process.ts";
 import { readRuntimeSettings } from "./src/ports/runtime-settings.ts";
 import { createAgendaFiles } from "./src/ports/state.ts";
 import { configuredWorkflow } from "./src/ports/workflow-settings.ts";
-import { Attention } from "./src/runtime/attention.ts";
+import { Attention, type AttentionDetails, attentionKey } from "./src/runtime/attention.ts";
 import { DispatchController, type RuntimeError } from "./src/runtime/controller.ts";
-import { type CoordinatorIdentity, coordinatorBriefing, parseCoordinatorFlag } from "./src/runtime/coordinator.ts";
+import {
+	type CoordinatorIdentity,
+	coordinatorBriefing,
+	parseCoordinatorFlag,
+	type StartupCheck,
+	type StartupDetails,
+	startupDetails,
+} from "./src/runtime/coordinator.ts";
 import { createDispatchProtocolHandler, type DispatchUrlRuntime } from "./src/runtime/dispatch-url.ts";
 import { runtimeErrorText } from "./src/runtime/error-text.ts";
 import { RuntimeExit } from "./src/runtime/exit.ts";
+import { ATTENTION_MESSAGE, renderAttentionMessage, renderStartMessage, START_MESSAGE } from "./src/view/messages.ts";
 
 const SLOT = Symbol.for("omp-dispatch.runtime.v4");
 type Identity = { kind: "absent" } | { kind: "invalid"; message: string } | ({ kind: "coordinator" } & CoordinatorIdentity);
@@ -70,11 +78,12 @@ class ProcessRuntime {
 		const fresh = this.attention.observe(agenda, (ticketId, role) => host.active(ticketId, role));
 		this.exit.commit(agenda.lifecycle === "completed", agenda);
 		if (!fresh.length) return;
-		binding.pi.sendMessage(
+		binding.pi.sendMessage<AttentionDetails>(
 			{
-				customType: "dispatch-attention",
+				customType: ATTENTION_MESSAGE,
 				display: true,
-				content: `Dispatch needs Main: ${fresh.join(", ")}. launch:<ticket> may be launched with dispatch_step; escalated:<ticket>:<revision> awaits read dispatch://<ticket> and dispatch_step resolve; failed:<ticket>:<effect> is a failed Meerkat effect (a record write, or the request asking the intent guardians to settle a worker question) that blocks finish until dispatch_step resolve settles it with retry, adopt or cancel, and a failed guardians request is sent again by resolve to Asking with retry on it; finish means every ticket and the closure are Done (call dispatch_ticket finish). Use read dispatch://status for the source-confirmed agenda; this notification is not a ticket snapshot.`,
+				details: { items: fresh },
+				content: `Dispatch needs Main: ${fresh.map(attentionKey).join(", ")}. launch:<ticket> may be launched with dispatch_step; escalated:<ticket>:<revision> awaits read dispatch://<ticket> and dispatch_step resolve; failed:<ticket>:<effect> is a failed Meerkat effect (a record write, or the request asking the intent guardians to settle a worker question) that blocks finish until dispatch_step resolve settles it with retry, adopt or cancel, and a failed guardians request is sent again by resolve to Asking with retry on it; finish means every ticket and the closure are Done (call dispatch_ticket finish). Use read dispatch://status for the source-confirmed agenda; this notification is not a ticket snapshot.`,
 			},
 			{ triggerTurn: true, deliverAs: "nextTurn" },
 		);
@@ -186,14 +195,16 @@ class ProcessRuntime {
 		await applyActiveTools(pi, [...pi.getActiveTools(), "dispatch_ticket", "dispatch_step"]);
 		const saved = await this.controller.startup(caller.value);
 		if (!saved.ok) this.report(saved.error);
-		pi.sendMessage(
+		const check: StartupCheck = {
+			reference: identity.reference,
+			saved: saved.ok ? { kind: "listed", active: saved.value } : { kind: "unreadable", error: saved.error },
+		};
+		pi.sendMessage<StartupDetails>(
 			{
-				customType: "dispatch-start",
+				customType: START_MESSAGE,
 				display: true,
-				content: coordinatorBriefing({
-					reference: identity.reference,
-					saved: saved.ok ? { kind: "listed", active: saved.value } : { kind: "unreadable", error: JSON.stringify(saved.error) },
-				}),
+				details: startupDetails(check),
+				content: coordinatorBriefing(check),
 			},
 			{ triggerTurn: true, deliverAs: "nextTurn" },
 		);
@@ -226,6 +237,8 @@ export default function dispatch(pi: ExtensionAPI): void {
 	if (schemeResult.kind !== "registered") {
 		pi.logger.warn(`omp-dispatch: dispatch:// registration skipped: ${schemeResult.reason}`);
 	}
+	pi.registerMessageRenderer(ATTENTION_MESSAGE, renderAttentionMessage);
+	pi.registerMessageRenderer(START_MESSAGE, renderStartMessage);
 	pi.registerFlag("dispatch", {
 		description: tr("Start Main as coordinator for <owner>/<repo>#<number>", "将 Main 启动为 <owner>/<repo>#<number> 的协调者"),
 		type: "string",
