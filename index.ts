@@ -28,6 +28,7 @@ import { type CoordinatorIdentity, coordinatorBriefing, parseCoordinatorFlag } f
 import { createDispatchProtocolHandler, type DispatchUrlRuntime } from "./src/runtime/dispatch-url.ts";
 import { runtimeErrorText } from "./src/runtime/error-text.ts";
 import { RuntimeExit } from "./src/runtime/exit.ts";
+import { type ToolResponse, toolCard, toolLabel } from "./src/runtime/tool-cards.ts";
 
 const SLOT = Symbol.for("omp-dispatch.runtime.v4");
 type Identity = { kind: "absent" } | { kind: "invalid"; message: string } | ({ kind: "coordinator" } & CoordinatorIdentity);
@@ -198,7 +199,7 @@ class ProcessRuntime {
 			{ triggerTurn: true, deliverAs: "nextTurn" },
 		);
 	}
-	async execute(ctx: ExtensionContext, parsed: Result<PortInput, ParseError>) {
+	async execute(ctx: ExtensionContext, parsed: Result<PortInput, ParseError>): Promise<ToolResponse> {
 		if (!parsed.ok) return { ok: false, error: { kind: "parse", error: parsed.error } };
 		if (!this.host || !this.controller)
 			return { ok: false, error: { kind: "inactive", message: "This process is not a Dispatch coordinator" } };
@@ -233,7 +234,7 @@ export default function dispatch(pi: ExtensionAPI): void {
 	pi.registerTool(
 		omompTool({
 			name: "dispatch_ticket",
-			label: tr("Dispatch Ticket", "调度工单"),
+			label: toolLabel("dispatch_ticket"),
 			description:
 				"Manage Dispatch agenda lifecycle (convene a new ticket graph, resume a saved active agenda, or finish a completed agenda). Read live state via read dispatch://status, dispatch://tickets, or dispatch://<ticketId>.",
 			loadMode: "essential",
@@ -243,12 +244,13 @@ export default function dispatch(pi: ExtensionAPI): void {
 				const response = await runtime.execute(ctx, parseDispatchTicketParameters(params));
 				return { content: [{ type: "text", text: JSON.stringify(response) }], details: response, isError: !response.ok };
 			},
+			...toolCard("dispatch_ticket"),
 		}),
 	);
 	pi.registerTool(
 		omompTool({
 			name: "dispatch_step",
-			label: tr("Dispatch Step", "调度步骤"),
+			label: toolLabel("dispatch_step"),
 			description:
 				"Launch a Dispatch ticket once (Dispatch relays its seats automatically) or resolve a ticket/closure with an exceptional ruling, topology edit, effect disposition, or GitHub write actions. Read state via read dispatch://status or dispatch://<ticketId>.",
 			loadMode: "essential",
@@ -258,6 +260,7 @@ export default function dispatch(pi: ExtensionAPI): void {
 				const response = await runtime.execute(ctx, parseDispatchStepParameters(params));
 				return { content: [{ type: "text", text: JSON.stringify(response) }], details: response, isError: !response.ok };
 			},
+			...toolCard("dispatch_step"),
 		}),
 	);
 	pi.registerCommand("dispatch-launcher", {
