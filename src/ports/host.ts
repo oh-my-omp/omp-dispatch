@@ -25,6 +25,7 @@ import { ASKING } from "../domain/workflow.ts";
 import type { ControllerOutput, RuntimeError } from "../runtime/controller.ts";
 import { checkout, git, lockBare, type Worktree } from "./bare-cache.ts";
 import type { HostPort, SeatExit, SeatLaunch } from "./contracts.ts";
+import { registerSeatJob, seatJobs } from "./host-jobs.ts";
 
 const contractSchema = z
 	.object({ systemPrompt: z.array(z.string()), tools: z.array(z.string()), mountedTools: z.array(z.string()) })
@@ -175,7 +176,7 @@ export function createHostPort(options: HostOptions): HostPort {
 			const fork = input.workspace.kind === "fork" ? input.workspace.sessionFile : null;
 			try {
 				const parent = main();
-				if (!parent.asyncJobManager) throw new Error("Dispatch requires the native async job manager");
+				const jobs = seatJobs(parent);
 				if (parent.getPlanModeState()?.enabled) throw new Error("Dispatch seats require an executing Main");
 				const agent = await seatAgent(parent, input.cwd, input.agent);
 				const sessionDir = join(sessionsDir, input.agendaId);
@@ -395,8 +396,8 @@ export function createHostPort(options: HostOptions): HostPort {
 				});
 				const completion = Promise.withResolvers<void>();
 				seat.done = completion.promise;
-				const jobId = parent.asyncJobManager.register(
-					"task",
+				const jobId = registerSeatJob(
+					jobs,
 					`${input.role}: ${input.ticketId}`,
 					async ({ signal }) => {
 						const abort = () => {
@@ -440,7 +441,6 @@ export function createHostPort(options: HostOptions): HostPort {
 					},
 					{ ownerId: MAIN_AGENT_ID, agentId: id },
 				);
-				parent.asyncJobManager.acknowledgeDeliveries([jobId]);
 				return { ok: true, value: { agentId: id, sessionId: caller.sessionId, sessionFile, jobId } };
 			} catch (error) {
 				seats.delete(id);
