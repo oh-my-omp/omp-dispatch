@@ -178,7 +178,7 @@ function ticketSummary(args: unknown): string {
 	if (convene) {
 		const parent = convene.parent ? `${convene.parent.owner}/${convene.parent.repo}#${convene.parent.number}` : undefined;
 		const count = convene.tickets?.length ?? 0;
-		return joined([tr("convene", "召集"), parent, tr(`${count} tickets`, `${count} 个工单`)]);
+		return joined([tr("convene", "召集"), parent, tr(count === 1 ? "1 ticket" : `${count} tickets`, `${count} 个工单`)]);
 	}
 	if (resume) return joined([tr("resume", "接续"), resume.agenda]);
 	if (finish) return joined([tr("finish", "收尾"), finish.summary]);
