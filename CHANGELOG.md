@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The `dispatch-attention` and `dispatch-start` messages carry typed details and render as native sections: the transcript lists each open item for Main (ready to launch, awaits a ruling, effect failed, ready to finish) and the coordinated issue with its resumable agendas, in the interface language, while the text the model reads is unchanged
+- `dispatch_ticket`, `dispatch_step`, `dispatch_escalate`, `dispatch_submit`, and `dispatch_verdict` cards draw their results from details as key-value fields, a ticket table, a launched-seat list, or the error category and reason instead of the response JSON, and in a terminal each card opens with a head row of the tool name and its main arguments; seat refusals now carry typed details, with unchanged content and `isError`
+- The host's `asyncJobManager` reach for seat jobs lives in one module covered by a load test, so a host rename fails this repository's tests
+
 ## [0.4.1] - 2026-12-02
 
 ### Changed
