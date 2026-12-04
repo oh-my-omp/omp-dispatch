@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { isUiNode, type JSXNode, setNativeRenderingForTest, type UiNode } from "@oh-my-pi/pi-tui";
 import dispatch from "../index.ts";
-import { type ToolCard, type ToolResponse, toolCard } from "../src/runtime/tool-cards.ts";
+import { type ToolCard, type ToolResponse, toolCard } from "../src/view/tool-cards.ts";
 
 type Registered = ToolCard & {
 	name: string;
@@ -17,6 +17,7 @@ beforeAll(() => {
 	dispatch({
 		registerFlag() {},
 		registerCommand() {},
+		registerMessageRenderer() {},
 		on() {},
 		registerTool(definition: Registered) {
 			tools.set(definition.name, definition);

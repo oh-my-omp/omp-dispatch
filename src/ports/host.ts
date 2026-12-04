@@ -22,7 +22,7 @@ import { parseSeatEscalateParameters, parseSeatSubmitParameters, parseSeatVerdic
 import { buildPublicGrammar } from "../domain/public-grammar.ts";
 import { ASKING } from "../domain/workflow.ts";
 import type { ControllerOutput, RuntimeError } from "../runtime/controller.ts";
-import { type ToolResponse, toolCard, toolLabel } from "../runtime/tool-cards.ts";
+import { type ToolResponse, toolCard, toolLabel } from "../view/tool-cards.ts";
 import { checkout, git, lockBare, type Worktree } from "./bare-cache.ts";
 import type { HostPort, SeatExit, SeatLaunch } from "./contracts.ts";
 import { registerSeatJob, seatJobs } from "./host-jobs.ts";

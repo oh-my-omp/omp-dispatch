@@ -1,12 +1,11 @@
 import { z } from "@oh-my-pi/omptype/zod";
 import type { MessageRenderer } from "@oh-my-pi/pi-coding-agent";
-import { type JSX, type JSXNode, jsx } from "@oh-my-pi/pi-tui";
-import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
-import { sanitizeText } from "@oh-my-pi/pi-utils";
+import type { JSXNode } from "@oh-my-pi/pi-tui";
 import { tr } from "../../omomp-shared/i18n.ts";
 import type { AttentionDetails, AttentionItem } from "../runtime/attention.ts";
 import type { RuntimeError } from "../runtime/controller.ts";
 import type { StartupDetails } from "../runtime/coordinator.ts";
+import { clean, node } from "./nodes.ts";
 
 type RenderedMessage = Parameters<MessageRenderer>[0];
 
@@ -57,18 +56,6 @@ export function parseAttentionDetails(value: unknown): AttentionDetails | undefi
 export function parseStartupDetails(value: unknown): StartupDetails | undefined {
 	const parsed = startSchema.safeParse(value);
 	return parsed.success ? parsed.data : undefined;
-}
-
-function node<K extends keyof JSX.IntrinsicElements>(
-	kind: K,
-	props: JSX.IntrinsicElements[K] & Parameters<typeof jsx>[1],
-	key?: string,
-): JSXNode {
-	return jsx(kind, props, key);
-}
-
-function clean(text: string): string {
-	return replaceTabs(sanitizeText(text));
 }
 
 function attentionRow(item: AttentionItem, index: number): JSXNode {

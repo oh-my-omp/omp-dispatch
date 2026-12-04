@@ -1,11 +1,10 @@
 import { type ZodLikeSchema, z } from "@oh-my-pi/omptype/zod";
 import type { ToolRenderResultOptions } from "@oh-my-pi/pi-coding-agent";
-import { type JSX, type JSXNode, jsx, nativeRendering } from "@oh-my-pi/pi-tui";
-import { replaceTabs } from "@oh-my-pi/pi-tui/text/width";
-import { sanitizeText } from "@oh-my-pi/pi-utils";
+import { type JSXNode, nativeRendering } from "@oh-my-pi/pi-tui";
 import { tr } from "../../omomp-shared/i18n.ts";
 import type { ParseError, Result } from "../domain/model.ts";
-import type { ControllerOutput, RuntimeError } from "./controller.ts";
+import type { ControllerOutput, RuntimeError } from "../runtime/controller.ts";
+import { clean, node, oneLine } from "./nodes.ts";
 
 export type SeatRefusal = "handedOff" | "identityChanged";
 
@@ -37,18 +36,6 @@ export function toolLabel(name: DispatchToolName): string {
 		case "dispatch_verdict":
 			return tr("Dispatch Verdict", "调度裁决");
 	}
-}
-
-function node<K extends keyof JSX.IntrinsicElements>(kind: K, props: JSX.IntrinsicElements[K] & Parameters<typeof jsx>[1]): JSXNode {
-	return jsx(kind, props);
-}
-
-function clean(text: string): string {
-	return replaceTabs(sanitizeText(text));
-}
-
-function oneLine(text: string): string {
-	return clean(text).replace(/\s+/g, " ").trim();
 }
 
 const repoView = z.object({ owner: z.string(), name: z.string() });

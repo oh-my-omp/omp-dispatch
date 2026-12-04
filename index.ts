@@ -35,8 +35,8 @@ import {
 import { createDispatchProtocolHandler, type DispatchUrlRuntime } from "./src/runtime/dispatch-url.ts";
 import { runtimeErrorText } from "./src/runtime/error-text.ts";
 import { RuntimeExit } from "./src/runtime/exit.ts";
-import { type ToolResponse, toolCard, toolLabel } from "./src/runtime/tool-cards.ts";
 import { ATTENTION_MESSAGE, renderAttentionMessage, renderStartMessage, START_MESSAGE } from "./src/view/messages.ts";
+import { type ToolResponse, toolCard, toolLabel } from "./src/view/tool-cards.ts";
 
 const SLOT = Symbol.for("omp-dispatch.runtime.v4");
 type Identity = { kind: "absent" } | { kind: "invalid"; message: string } | ({ kind: "coordinator" } & CoordinatorIdentity);
