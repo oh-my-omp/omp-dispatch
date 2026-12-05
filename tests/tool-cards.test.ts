@@ -1,10 +1,12 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { validateToolArguments } from "@oh-my-pi/pi-ai/utils/validation";
 import { isUiNode, type JSXNode, setNativeRenderingForTest, type UiNode } from "@oh-my-pi/pi-tui";
 import dispatch from "../index.ts";
 import { type ToolCard, type ToolResponse, toolCard } from "../src/view/tool-cards.ts";
 
 type Registered = ToolCard & {
 	name: string;
+	parameters: unknown;
 	execute(id: string, params: unknown, signal: undefined, update: undefined, ctx: never): Promise<{ details?: unknown; isError?: boolean }>;
 };
 
@@ -275,8 +277,70 @@ describe("dispatch tool cards", () => {
 		]);
 	});
 
-	test("unreadable details render a muted note instead of the content", () => {
+	test("unreadable details on a result that is not an error render a muted note instead of the content", () => {
 		const card = shape(single(toolCard("dispatch_escalate").renderResult({ details: null }, collapsed)));
 		expect(card.children).toEqual([{ kind: "text", props: { text: "The result details are unreadable", tone: "muted" }, children: [] }]);
+	});
+
+	describe("a call the host rejects before it runs", () => {
+		function kvItems(card: Shape): { k: string; v: unknown }[] {
+			const props = card.children[0]?.props;
+			if (!props || typeof props !== "object" || !("items" in props) || !Array.isArray(props.items)) throw new Error("expected a kv body");
+			return props.items;
+		}
+		function rejection(): { content: { type: "text"; text: string }[]; details: unknown; isError: true } {
+			try {
+				validateToolArguments(
+					{ name: "dispatch_step", description: "", parameters: tool("dispatch_step").parameters } as never,
+					{ type: "toolCall", id: "call-1", name: "dispatch_step", arguments: { launch: "True" } } as never,
+				);
+			} catch (error) {
+				return { content: [{ type: "text", text: (error as Error).message }], details: {}, isError: true };
+			}
+			throw new Error('the host accepted launch: "True"');
+		}
+
+		test("folded, it shows the rejection and the first paragraph of the host reason, not the received-arguments JSON", () => {
+			const result = rejection();
+			const reason = result.content[0]?.text ?? "";
+			const head = reason.split("\n\n")[0] ?? "";
+			expect(head).toStartWith('Validation failed for tool "dispatch_step":');
+			const card = shape(single(tool("dispatch_step").renderResult(result, collapsed)));
+			expect(card.children).toEqual([
+				{
+					kind: "kv",
+					props: {
+						items: [
+							{ k: "Error", v: [{ t: "rejected", s: "error" }] },
+							{ k: "Reason", v: head },
+						],
+					},
+					children: [],
+				},
+			]);
+		});
+
+		test("expanded, it shows the whole sanitized host text", () => {
+			const result = rejection();
+			result.content[0] = { type: "text", text: `${result.content[0]?.text}\n\tbell\u0007` };
+			const items = kvItems(shape(single(tool("dispatch_step").renderResult(result, expanded))));
+			expect(items[1]?.k).toBe("Reason");
+			expect(items[1]?.v).toContain("Received arguments:");
+			expect(items[1]?.v).toContain("   bell");
+			expect(items[1]?.v).not.toContain("\u0007");
+			expect(items[1]?.v).not.toContain("\t");
+		});
+
+		test("labels follow the omomp language", () => {
+			process.env.OMOMP_LANG = "zh";
+			const items = kvItems(shape(single(tool("dispatch_step").renderResult(rejection(), collapsed))));
+			expect(items.map((item) => item.k)).toEqual(["错误", "原因"]);
+			expect(items[0]?.v).toEqual([{ t: "已拒绝", s: "error" }]);
+		});
+
+		test("an error result with no text shows the rejection alone", () => {
+			const card = shape(single(toolCard("dispatch_submit").renderResult({ content: [], details: {}, isError: true }, collapsed)));
+			expect(card.children).toEqual([{ kind: "kv", props: { items: [{ k: "Error", v: [{ t: "rejected", s: "error" }] }] }, children: [] }]);
+		});
 	});
 });

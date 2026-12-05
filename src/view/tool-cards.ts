@@ -18,9 +18,15 @@ export type ToolResponse = Result<ControllerOutput, ToolError>;
 
 export type DispatchToolName = "dispatch_ticket" | "dispatch_step" | "dispatch_escalate" | "dispatch_submit" | "dispatch_verdict";
 
+export type ToolCardResult = {
+	readonly content?: readonly { readonly type: string; readonly text?: string }[];
+	readonly details?: unknown;
+	readonly isError?: boolean;
+};
+
 export type ToolCard = {
 	renderCall(args: unknown, options: ToolRenderResultOptions): JSXNode | undefined;
-	renderResult(result: { readonly details?: unknown }, options: ToolRenderResultOptions): JSXNode | undefined;
+	renderResult(result: ToolCardResult, options: ToolRenderResultOptions): JSXNode | undefined;
 };
 
 export function toolLabel(name: DispatchToolName): string {
@@ -103,7 +109,11 @@ type ErrorView =
 const succeeded = z.object({ ok: z.literal(true), value: z.unknown() });
 const failed = z.object({ ok: z.literal(false), error: z.unknown() });
 
-type Outcome = { kind: "succeeded"; output: Output } | { kind: "failed"; error: ErrorView } | { kind: "unreadable" };
+type Outcome =
+	| { kind: "succeeded"; output: Output }
+	| { kind: "failed"; error: ErrorView }
+	| { kind: "rejected"; reason: string }
+	| { kind: "unreadable" };
 
 function read<T>(schema: ZodLikeSchema<T>, value: unknown): T | undefined {
 	const parsed = schema.safeParse(value);
@@ -134,13 +144,18 @@ function readError(value: unknown): ErrorView | undefined {
 	return seat ? { kind: "seat", view: seat } : undefined;
 }
 
-function readOutcome(details: unknown): Outcome {
-	const success = read(succeeded, details);
+function contentText(result: ToolCardResult): string {
+	return (result.content ?? []).flatMap((block) => (block.type === "text" && block.text !== undefined ? [block.text] : [])).join("\n");
+}
+
+function readOutcome(result: ToolCardResult): Outcome {
+	const success = read(succeeded, result.details);
 	const output = success ? readOutput(success.value) : undefined;
 	if (output) return { kind: "succeeded", output };
-	const failure = read(failed, details);
+	const failure = read(failed, result.details);
 	const error = failure ? readError(failure.error) : undefined;
-	return error ? { kind: "failed", error } : { kind: "unreadable" };
+	if (error) return { kind: "failed", error };
+	return result.isError === true ? { kind: "rejected", reason: clean(contentText(result)).trim() } : { kind: "unreadable" };
 }
 
 const ticketArgs = z.object({
@@ -386,13 +401,23 @@ function outputBody(output: Output, expanded: boolean): JSXNode[] {
 	}
 }
 
-function resultBody(details: unknown, expanded: boolean): JSXNode[] {
-	const outcome = readOutcome(details);
+function rejectedPairs(reason: string, expanded: boolean): Pair[] {
+	const shown = expanded ? reason : (reason.split(/\n\s*\n/)[0] ?? "").trim();
+	return [
+		[tr("Error", "错误"), tr("rejected", "已拒绝"), "error"],
+		...(shown.length > 0 ? [[tr("Reason", "原因"), shown, "prose"] as const] : []),
+	];
+}
+
+function resultBody(result: ToolCardResult, expanded: boolean): JSXNode[] {
+	const outcome = readOutcome(result);
 	switch (outcome.kind) {
 		case "succeeded":
 			return outputBody(outcome.output, expanded);
 		case "failed":
 			return [kv(errorPairs(outcome.error))];
+		case "rejected":
+			return [kv(rejectedPairs(outcome.reason, expanded))];
 		case "unreadable":
 			return [node("text", { text: tr("The result details are unreadable", "结果详情无法读取"), tone: "muted" })];
 	}
@@ -404,7 +429,7 @@ export function toolCard(name: DispatchToolName): ToolCard {
 			return nativeRendering() ? undefined : headRow(name, args);
 		},
 		renderResult(result, options) {
-			return node("col", { gap: "xs", children: resultBody(result.details, options.expanded) });
+			return node("col", { gap: "xs", children: resultBody(result, options.expanded) });
 		},
 	};
 }
